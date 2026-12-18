@@ -6,6 +6,7 @@ import sinon from 'sinon';
 
 describe('TranslationProviderRegistry', () => {
 	let TranslationProviderRegistry: any;
+	let AutoTranslate: any;
 	let addStub: sinon.SinonStub;
 	let removeStub: sinon.SinonStub;
 
@@ -29,7 +30,7 @@ describe('TranslationProviderRegistry', () => {
 		mock.module('../notifyListener', { exports: { notifyOnMessageChange: sinon.stub() } });
 		delete require.cache[require.resolve('./autotranslate')];
 		// oxlint-disable-next-line @typescript-eslint/no-require-imports
-		({ TranslationProviderRegistry } = require('./autotranslate'));
+		({ TranslationProviderRegistry, AutoTranslate } = require('./autotranslate'));
 		mock.restoreAll();
 	});
 
@@ -78,5 +79,31 @@ describe('TranslationProviderRegistry', () => {
 		const result = await getRegisteredCallback()(message, { room });
 
 		expect(result).to.be.null;
+	});
+
+	it('should escape regex metacharacters in usernames and channel names when tokenizing mentions', () => {
+		class TestProvider extends AutoTranslate {
+			_getProviderMetadata() {
+				return { name: 'test', displayName: 'Test' };
+			}
+		}
+		const provider = new TestProvider();
+
+		const msg = {
+			_id: 'msg2',
+			rid: 'room1',
+			msg: 'Ping @john.doe and @johnXdoe in #dev[1] and #dev1',
+			mentions: [{ _id: 'u1', username: 'john.doe' }],
+			channels: [{ _id: 'c1', name: 'dev[1]' }],
+			tokens: [],
+		} as unknown as IMessage;
+
+		const tokenized = provider.tokenizeMentions(msg);
+
+		expect(tokenized.msg).to.equal('Ping <i class=notranslate>{0}</i> and @johnXdoe in <i class=notranslate>{1}</i> and #dev1');
+		expect(tokenized.tokens).to.deep.equal([
+			{ token: '<i class=notranslate>{0}</i>', text: '@john.doe' },
+			{ token: '<i class=notranslate>{1}</i>', text: '#dev[1]' },
+		]);
 	});
 });

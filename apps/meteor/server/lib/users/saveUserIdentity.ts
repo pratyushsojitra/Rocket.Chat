@@ -11,6 +11,7 @@ import {
 	Integrations,
 } from '@rocket.chat/models';
 import type { ClientSession } from 'mongodb';
+import { escapeRegExp } from '@rocket.chat/tools';
 
 import { onceTransactionCommitedSuccessfully } from '../../database/utils';
 import { SystemLogger } from '../logger/system';
@@ -158,7 +159,7 @@ async function updateUsernameReferences({
 
 		const cursor = Messages.findByMention(previousUsername);
 		for await (const msg of cursor) {
-			const updatedMsg = msg.msg.replace(new RegExp(`@${previousUsername}`, 'ig'), `@${username}`);
+			const updatedMsg = msg.msg.replace(new RegExp(`@${escapeRegExp(previousUsername)}`, 'ig'), () => `@${username}`);
 			await Messages.updateUsernameAndMessageOfMentionByIdAndOldUsername(msg._id, previousUsername, username, updatedMsg);
 		}
 

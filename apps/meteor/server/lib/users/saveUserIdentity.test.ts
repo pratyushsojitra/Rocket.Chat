@@ -19,6 +19,7 @@ const stubs = {
 	FileUpload: sinon.stub(),
 	updateIntegrationsUsername: sinon.stub(),
 	notifyOnIntegrationChangedByChannels: sinon.stub(),
+	findByMention: sinon.stub(),
 };
 
 let saveUserIdentity: any;
@@ -68,9 +69,18 @@ describe('Users - saveUserIdentity', () => {
 	before(() => {
 		mockModel('Users', { findOneById: stubs.findOneUserById });
 		mockModel('Messages', {
+			findByMention: stubs.findByMention,
 			updateUsernameAndMessageOfMentionByIdAndOldUsername: stubs.updateUsernameAndMessageOfMentionByIdAndOldUsername,
 			updateUsernameOfEditByUserId: stubs.updateUsernameOfEditByUserId,
 			updateAllUsernamesByUserId: stubs.updateAllUsernamesByUserId,
+		});
+		mockModel('Rooms', {
+			replaceUsername: sinon.stub().resolves({ modifiedCount: 0 }),
+			replaceMutedUsername: sinon.stub().resolves({ modifiedCount: 0 }),
+			replaceUsernameOfUserByUserId: sinon.stub().resolves({ modifiedCount: 0 }),
+		});
+		mockModel('LivechatDepartmentAgents', {
+			replaceUsernameOfAgentByUserId: sinon.stub().resolves({ modifiedCount: 0 }),
 		});
 		mockModel('Subscriptions', {
 			updateDirectNameAndFnameByName: stubs.updateDirectNameAndFnameByName,
@@ -181,5 +191,37 @@ describe('Users - saveUserIdentity', () => {
 
 		expect(result).to.be.false;
 		expect(stubs.notifyOnIntegrationChangedByChannels.calledOnceWith(['@newUsername'])).to.be.true;
+	});
+
+	it('escapes regex metacharacters in previousUsername and treats replacement username literally when updating mentions', async () => {
+		stubs.findOneUserById.returns({ _id: 'valid_id', username: 'john.doe', name: 'John' });
+		stubs.validateName.returns(true);
+		stubs.setUsername.returns(true);
+		stubs.updateIntegrationsUsername.resolves({ matchedCount: 0, modifiedCount: 0 });
+		stubs.FileUpload.getStore = () => ({
+			model: {
+				findOneByName: sinon.stub().resolves(null),
+				deleteFile: sinon.stub().resolves(),
+				updateFileNameById: sinon.stub().resolves(),
+			},
+		});
+		stubs.findByMention.returns(
+			(async function* () {
+				yield { _id: 'm1', msg: 'Hi @john.doe and @johnXdoe' };
+			})(),
+		);
+		stubs.updateDirectNameAndFnameByName.resolves({ modifiedCount: 0 });
+
+		const result = await saveUserIdentity({ _id: 'valid_id', username: 'jane$&' });
+
+		expect(result).to.be.true;
+		expect(
+			stubs.updateUsernameAndMessageOfMentionByIdAndOldUsername.calledOnceWith(
+				'm1',
+				'john.doe',
+				'jane$&',
+				'Hi @jane$& and @johnXdoe',
+			),
+		).to.be.true;
 	});
 });

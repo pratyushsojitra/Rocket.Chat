@@ -1,5 +1,6 @@
 import type { IUser } from '@rocket.chat/core-typings';
 import { Users } from '@rocket.chat/models';
+import { escapeRegExp } from '@rocket.chat/tools';
 import limax from 'limax';
 
 import { settings } from '../../settings';
@@ -70,7 +71,7 @@ export async function generateUsernameSuggestion(user: Pick<IUser, 'name' | 'ema
 
 	usernames.push(settings.get('Accounts_DefaultUsernamePrefixSuggestion'));
 
-	let index = await Users.countDocuments({ username: new RegExp(`^${usernames[0]}-[0-9]+`) });
+	let index = await Users.countDocuments({ username: new RegExp(`^${escapeRegExp(usernames[0])}-[0-9]+`) });
 	const username = '';
 	while (!username) {
 		if (await usernameIsAvailable(`${usernames[0]}-${index}`)) {
